@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mega Rewards</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+<style>
+body{font-family:'Inter',sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);margin:0;padding:0;min-height:100vh;}
+.container{max-width:1200px;margin:0 auto;padding:1rem;}
+.card{background:rgba(255,255,255,0.95);backdrop-filter:blur(10px);border-radius:2rem;padding:2rem;box-shadow:0 8px 32px rgba(0,0,0,0.1);border:1px solid rgba(255,255,255,0.2);margin-bottom:1.5rem;}
+.task-item{background:linear-gradient(90deg,#f0f4ff,#fff);border-radius:1.5rem;padding:1.5rem;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;border:1px solid #e0e7ff;transition:all 0.3s;}
+.task-item:hover{background:linear-gradient(90deg,#e0e7ff,#f0f4ff);transform:scale(1.02);}
+.btn{padding:1rem 2rem;border-radius:1rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:0.5rem;border:none;text-decoration:none;}
+.btn-primary{background:linear-gradient(90deg,#3b82f6,#60a5fa);color:white;box-shadow:0 4px 15px rgba(59,130,246,0.3);}
+.btn-primary:hover{background:linear-gradient(90deg,#2563eb,#3b82f6);transform:translateY(-2px);}
+.btn-success{background:linear-gradient(90deg,#22c55e,#4ade80);color:white;box-shadow:0 4px 15px rgba(34,197,94,0.3);}
+.btn-success:hover{background:linear-gradient(90deg,#16a34a,#22c55e);transform:translateY(-2px);}
+.btn-disabled{background:#e5e7eb;color:#9ca3af;cursor:not-allowed;}
+.error-message{color:#dc2626;font-size:0.9rem;margin-top:0.5rem;display:none;}
+.hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h1 class="text-4xl font-bold text-gray-800 mb-6 text-center">Mega Rewards</h1>
+    <div class="flex justify-between items-center mb-6">
+      <div class="text-center">
+        <p class="text-sm text-gray-500">Current Balance</p>
+        <p id="current-balance" class="text-3xl font-semibold text-blue-600">₹0</p>
+      </div>
+      <div class="text-center">
+        <p class="text-sm text-gray-500">Tasks Completed</p>
+        <p id="tasks-completed" class="text-3xl font-semibold text-green-600">0</p>
+      </div>
+    </div>
+    <div id="tasks-list"></div>
+    <div class="mt-6">
+      <label class="block text-sm font-medium text-gray-700 mb-2">Enter UPI ID</label>
+      <input type="text" id="upi-input" placeholder="Enter your UPI ID" class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base">
+      <p id="error-message" class="error-message">Please enter a valid UPI ID</p>
+      <button id="withdraw-btn" disabled class="btn btn-disabled w-full mt-3">
+        <i class="fas fa-rupee-sign"></i> Withdraw Earnings
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.6.8/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.6.8/firebase-database.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDwJoR_DOMN9Q7oxHiiD1WAbQPBw2dPUdc",
+  authDomain: "ayush-ff88b.firebaseapp.com",
+  databaseURL: "https://ayush-ff88b-default-rtdb.firebaseio.com",
+  projectId: "ayush-ff88b",
+  storageBucket: "ayush-ff88b.appspot.com",
+  messagingSenderId: "494530357079",
+  appId: "1:494530357079:web:06073f4585e06d72960012"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const config = { perTask: 100 };
+let userData = { userId: 'USER'+Date.now(), balance:0, tasksCompleted:[], upiId:'' };
+let tasks = {};
+
+function loadTasks() {
+  const tasksList = document.getElementById('tasks-list');
+  tasksList.innerHTML = '';
+  db.ref('channels').once('value', snapshot=>{
+    tasks = {};
+    snapshot.forEach(child=>{
+      const key = child.key;
+      const data = child.val();
+      tasks[key] = {name:data.name, completed:false};
+    });
+    renderTasks();
+  });
+}
+
+function renderTasks() {
+  const tasksList = document.getElementById('tasks-list');
+  tasksList.innerHTML='';
+  Object.keys(tasks).forEach(key=>{
+    const task = tasks[key];
+    const div = document.createElement('div');
+    div.className='task-item';
+    div.innerHTML = `<span>${task.name}</span>
+      <button class="btn btn-success" ${task.completed?'disabled':''} onclick="completeTask('${key}')">
+        ${task.completed?'Completed':'Complete'}
+      </button>`;
+    tasksList.appendChild(div);
+  });
+  document.getElementById('tasks-completed').textContent = userData.tasksCompleted.length;
+  document.getElementById('current-balance').textContent = '₹'+userData.balance;
+  checkWithdrawEnable();
+}
+
+function completeTask(key){
+  tasks[key].completed=true;
+  userData.tasksCompleted.push(key);
+  userData.balance+=config.perTask;
+  saveUserData();
+  renderTasks();
+}
+
+function saveUserData(){
+  localStorage.setItem('megarewardsUserData', JSON.stringify(userData));
+  db.ref('users/'+userData.userId).set(userData);
+}
+
+const upiInput = document.getElementById('upi-input');
+const withdrawBtn = document.getElementById('withdraw-btn');
+upiInput.addEventListener('input',()=>{
+  userData.upiId = upiInput.value.trim();
+  checkWithdrawEnable();
+});
+
+function checkWithdrawEnable(){
+  if(userData.tasksCompleted.length>0 && userData.upiId){
+    withdrawBtn.disabled=false;
+    withdrawBtn.classList.remove('btn-disabled');
+  } else {
+    withdrawBtn.disabled=true;
+    withdrawBtn.classList.add('btn-disabled');
+  }
+}
+
+withdrawBtn.addEventListener('click', ()=>{
+  if(!userData.upiId){alert("Enter UPI ID"); return;}
+  const newKey = db.ref('withdrawals').push().key;
+  db.ref('withdrawals/'+newKey).set({
+    userId:userData.userId,
+    amount:userData.balance,
+    upi:userData.upiId,
+    timestamp:Date.now()
+  }).then(()=>{
+    alert(`Withdrawal of ₹${userData.balance} sent!`);
+    userData.balance=0;
+    userData.tasksCompleted=[];
+    saveUserData();
+    renderTasks();
+  });
+});
+
+loadTasks();
+</script>
+</body>
+      </html>
